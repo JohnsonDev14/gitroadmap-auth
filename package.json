@@ -1,0 +1,32 @@
+{
+  "name": "gitroadmap-auth",
+  "version": "1.0.0",
+  "description": "Autenticacao de usuario gitroadmap",
+  "homepage": "https://github.com/JohnsonDev14/gitroadmap-auth#readme",
+  "bugs": {
+    "url": "https://github.com/JohnsonDev14/gitroadmap-auth/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JohnsonDev14/gitroadmap-auth.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.6",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "prisma": "^6.19.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
