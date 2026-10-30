@@ -1,0 +1,64 @@
+@echo off
+setlocal
+
+title GitRoadmap Auth - Instalacao de dependencias
+
+echo ==========================================
+echo   GitRoadmap Auth - Configuracao inicial
+echo ==========================================
+echo.
+
+REM Verifica se o Node.js e o npm estao instalados.
+where node >nul 2>nul
+if errorlevel 1 (
+    echo ERRO: Node.js nao foi encontrado.
+    echo Instale o Node.js antes de continuar: https://nodejs.org/
+    pause
+    exit /b 1
+)
+
+where npm >nul 2>nul
+if errorlevel 1 (
+    echo ERRO: npm nao foi encontrado. Verifique a instalacao do Node.js.
+    pause
+    exit /b 1
+)
+
+REM Confirma que o script esta na pasta raiz do projeto.
+if not exist "package.json" (
+    echo ERRO: package.json nao encontrado.
+    echo Execute este arquivo na pasta raiz do repositorio.
+    pause
+    exit /b 1
+)
+
+echo [1/2] Instalando as dependencias definidas no package.json...
+call npm install
+if errorlevel 1 (
+    echo.
+    echo ERRO: a instalacao das dependencias falhou.
+    pause
+    exit /b 1
+)
+
+echo.
+echo [2/2] Gerando o Prisma Client...
+call npx prisma generate
+if errorlevel 1 (
+    echo.
+    echo ERRO: nao foi possivel gerar o Prisma Client.
+    echo Verifique o schema.prisma e o prisma.config.ts.
+    pause
+    exit /b 1
+)
+
+echo.
+echo ==========================================
+echo   Configuracao concluida com sucesso!
+echo ==========================================
+echo.
+echo Lembre-se de criar/configurar o arquivo .env
+echo com a variavel DATABASE_URL antes de conectar ao banco.
+echo.
+pause
+endlocal

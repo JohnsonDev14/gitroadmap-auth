@@ -1,15 +1,182 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model atividade {
+  id             Int          @id @default(autoincrement())
+  usuario_id     Int
+  tipo           String       @db.VarChar(30)
+  repositorio_id Int?
+  roadmap_id     Int?
+  criado_em      DateTime     @default(now()) @db.Timestamptz(6)
+  repositorio    repositorio? @relation(fields: [repositorio_id], references: [id], onUpdate: NoAction)
+  roadmap        roadmap?     @relation(fields: [roadmap_id], references: [id], onUpdate: NoAction)
+  usuario        usuario      @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([usuario_id, criado_em(sort: Desc)], map: "ix_atividade_usuario")
+}
+
+model branch {
+  id                                                           Int          @id @default(autoincrement())
+  nome                                                         String       @db.VarChar(150)
+  padrao                                                       Boolean      @default(false)
+  repositorio_id                                               Int          @unique(map: "uk_branch_padrao", where: raw("padrao"))
+  commit_atual_id                                              Int?
+
+  repositorio                                                  repositorio  @relation(fields: [repositorio_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  commit_git_branch_commit_atual_id_repositorio_idTocommit_git commit_git?  @relation("branch_commit_atual_id_repositorio_idTocommit_git", fields: [commit_atual_id, repositorio_id], references: [id, repositorio_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_branch_commit_atual")
+
+  commit_git_commit_git_branch_id_repositorio_idTobranch       commit_git[] @relation("commit_git_branch_id_repositorio_idTobranch")
+
+  @@unique([id, repositorio_id], map: "uk_branch_id_repositorio")
+  @@unique([repositorio_id, nome], map: "uk_branch_repositorio_nome")
+  @@index([commit_atual_id], map: "ix_branch_commit_atual")
+}
+
+model commit_git {
+  id                                                       Int          @id @default(autoincrement())
+  hash                                                     String       @db.VarChar(64)
+  mensagem                                                 String       @default("")
+  autor                                                    String       @db.VarChar(150)
+  data_commit                                              DateTime     @db.Timestamptz(6)
+  repositorio_id                                           Int
+  branch_id                                                Int?
+
+  branch_branch_commit_atual_id_repositorio_idTocommit_git branch[]     @relation("branch_commit_atual_id_repositorio_idTocommit_git")
+
+  repositorio                                              repositorio  @relation(fields: [repositorio_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  branch_commit_git_branch_id_repositorio_idTobranch       branch?      @relation("commit_git_branch_id_repositorio_idTobranch", fields: [branch_id, repositorio_id], references: [id, repositorio_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_commit_branch")
+
+  commit_pai_commit_pai_commit_idTocommit_git              commit_pai[] @relation("commit_pai_commit_idTocommit_git")
+  commit_pai_commit_pai_pai_idTocommit_git                 commit_pai[] @relation("commit_pai_pai_idTocommit_git")
+
+  tag                                                      tag[]
+  versao                                                   versao[]
+
+  @@unique([repositorio_id, hash], map: "uk_commit_hash_repositorio")
+  @@unique([id, repositorio_id], map: "uk_commit_id_repositorio")
+  @@index([branch_id], map: "ix_commit_branch")
+  @@index([repositorio_id, data_commit(sort: Desc)], map: "ix_commit_data")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model commit_pai {
+  commit_id                                   Int
+  pai_id                                      Int
+  ordem                                       Int        @default(1)
+  commit_git_commit_pai_commit_idTocommit_git commit_git @relation("commit_pai_commit_idTocommit_git", fields: [commit_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  commit_git_commit_pai_pai_idTocommit_git    commit_git @relation("commit_pai_pai_idTocommit_git", fields: [pai_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([commit_id, pai_id])
+  @@unique([commit_id, ordem], map: "uk_commit_pai_ordem")
+  @@index([pai_id], map: "ix_commit_pai_pai")
+}
+
+model conta_github {
+  usuario_id    Int      @id
+  github_id     BigInt   @unique
+  github_login  String   @db.VarChar(100)
+  token_cifrado String
+  conectado_em  DateTime @default(now()) @db.Timestamptz(6)
+  usuario       usuario  @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model repositorio {
+  id              Int          @id @default(autoincrement())
+  nome            String       @db.VarChar(150)
+  descricao       String?      @db.VarChar(300)
+  url             String       @db.VarChar(500)
+  linguagem       String?      @db.VarChar(50)
+  status          String       @default("pendente") @db.VarChar(10)
+  atualizado_em   DateTime?    @db.Timestamptz(6)
+  proprietario_id Int
+  atividade       atividade[]
+  branch          branch?
+  commit_git      commit_git[]
+  usuario         usuario      @relation(fields: [proprietario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roadmap         roadmap[]
+
+  @@unique([proprietario_id, url], map: "uk_repositorio_proprietario_url")
+  @@index([proprietario_id], map: "ix_repositorio_proprietario")
+}
+
+model roadmap {
+  id             Int         @id @default(autoincrement())
+  nome           String      @db.VarChar(150)
+  data_criacao   DateTime    @default(now()) @db.Timestamptz(6)
+  atualizado_em  DateTime    @default(now()) @db.Timestamptz(6)
+  repositorio_id Int
+  atividade      atividade[]
+  repositorio    repositorio @relation(fields: [repositorio_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  versao         versao[]
+
+  @@index([repositorio_id], map: "ix_roadmap_repositorio")
+}
+
+model tag {
+  id         Int        @id @default(autoincrement())
+  nome       String     @db.VarChar(100)
+  commit_id  Int
+  commit_git commit_git @relation(fields: [commit_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([nome, commit_id], map: "uk_tag_commit")
+  @@index([commit_id], map: "ix_tag_commit")
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model usuario {
+  id                  Int                  @id @default(autoincrement())
+  nome                String               @db.VarChar(100)
+  username            String               @unique @db.VarChar(30)
+  email               String               @db.VarChar(150)
+  senha_hash          String               @db.VarChar(255)
+  bio                 String?              @db.VarChar(250)
+  foto_url            String?              @db.VarChar(500)
+  criado_em           DateTime             @default(now()) @db.Timestamptz(6)
+  ultimo_acesso       DateTime?            @db.Timestamptz(6)
+  atividade           atividade[]
+  conta_github        conta_github?
+  repositorio         repositorio[]
+  usuario_preferencia usuario_preferencia?
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model usuario_preferencia {
+  usuario_id       Int     @id
+  tema             String  @default("light") @db.VarChar(10)
+  notif_projeto    Boolean @default(true)
+  notif_email      Boolean @default(false)
+  notif_roadmap    Boolean @default(true)
+  perfil_publico   Boolean @default(true)
+  exibir_atividade Boolean @default(false)
+  usuario          usuario @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model versao {
+  id            Int         @id @default(autoincrement())
+  numero        String      @db.VarChar(50)
+  titulo        String      @db.VarChar(80)
+  descricao     String?
+  data_versao   DateTime    @db.Date
+  status        String      @default("planejada") @db.VarChar(15)
+  criado_em     DateTime    @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime    @default(now()) @db.Timestamptz(6)
+  roadmap_id    Int
+  commit_id     Int?
+  commit_git    commit_git? @relation(fields: [commit_id], references: [id], onUpdate: NoAction)
+  roadmap       roadmap     @relation(fields: [roadmap_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([roadmap_id, numero], map: "uk_versao_roadmap_numero")
+  @@index([commit_id], map: "ix_versao_commit")
 }
