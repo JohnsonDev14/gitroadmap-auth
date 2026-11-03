@@ -1,11 +1,9 @@
-import express from "express"
- 
-const app = express()
+import "dotenv/config";
 
-app.get('/', (req , res) => {
-  res.send("<h1>Rodando</h1>")
-})
+import app from "./app.js";
 
-app.listen(3000, () => {
-  console.log("Rodando na porta 3000")
-})
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+    console.log(`Servidor rodando na porta ${PORT}`);
+});
