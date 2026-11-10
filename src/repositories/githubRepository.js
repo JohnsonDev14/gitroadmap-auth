@@ -94,3 +94,16 @@ export async function completeInstallation({ stateHash, installationId }) {
         return { status: "connected" };
     });
 }
+
+export async function getInstallationIdByUserId(userId) {
+    const account = await prisma.conta_github.findUnique({
+        where: {
+            usuario_id: userId
+        },
+        select: {
+            installationId: true
+        }
+    });
+
+    return account?.installationId ?? null;
+}

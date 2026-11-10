@@ -1,23 +1,28 @@
 
 import { Router } from "express";
-
 import githubController from "../controllers/githubController.js";
 import { authMiddleware } from "../middlewares/authMiddleware.js";
 
 const router = Router();
 
-// Inicia a instalação. Exige JWT.
+router.get("/install", authMiddleware, githubController.install);
+router.get("/setup", githubController.setup);
+
 router.get(
-    "/install",
+    "/repositories",
     authMiddleware,
-    githubController.install
+    githubController.repositories
 );
 
-// Retorno do GitHub. Não exige JWT,
-// pois é uma navegação feita pelo próprio GitHub.
 router.get(
-    "/setup",
-    githubController.setup
+    "/repositories/:owner/:repo/commits",
+    authMiddleware,
+    githubController.commits
 );
 
+router.get(
+    "/repositories/:owner/:repo/branches",
+    authMiddleware,
+    githubController.branches
+);
 export default router;

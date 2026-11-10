@@ -1,7 +1,9 @@
-
 import {
     createInstallationUrl,
-    processInstallation
+    processInstallation,
+    listInstallationRepositories,
+    getRepositoryCommits,
+    getRepositoryBranches
 } from "../services/githubService.js";
 
 async function install(req, res) {
@@ -12,7 +14,6 @@ async function install(req, res) {
             message: "URL de instalação criada.",
             url
         });
-
     } catch (error) {
         console.error("Erro ao iniciar instalação:", error);
 
@@ -60,7 +61,6 @@ async function setup(req, res) {
             message: "GitHub App conectado com sucesso!",
             setup_action
         });
-
     } catch (error) {
         console.error("Erro ao concluir instalação:", error);
 
@@ -76,7 +76,115 @@ async function setup(req, res) {
     }
 }
 
+async function repositories(req, res) {
+    try {
+        const repositories = await listInstallationRepositories(
+            req.userId
+        );
+
+        return res.status(200).json({
+            message: "Repositórios encontrados com sucesso.",
+            total: repositories.length,
+            repositories
+        });
+    } catch (error) {
+        console.error("Erro ao buscar repositórios:", error);
+
+        return res.status(error.statusCode || 500).json({
+            message: error.statusCode
+                ? error.message
+                : "Não foi possível buscar os repositórios do GitHub."
+        });
+    }
+}
+
+
+async function commits(req, res) {
+    const { owner, repo } = req.params;
+
+    if (!owner || !repo) {
+        return res.status(400).json({
+            message: "Informe o proprietário e o nome do repositório."
+        });
+    }
+
+    try {
+        const commits = await getRepositoryCommits(
+            req.userId,
+            owner,
+            repo
+        );
+
+        return res.status(200).json({
+            message: "Commits encontrados com sucesso.",
+            repository: `${owner}/${repo}`,
+            total: commits.length,
+            commits
+        });
+
+    } catch (error) {
+        console.error("Erro ao buscar commits:", error);
+
+        const status =
+            error.statusCode ||
+            (error.status === 404 ? 404 :
+             error.status === 403 ? 403 : 500);
+
+        let message = "Não foi possível buscar os commits do GitHub.";
+
+        if (status === 404) {
+            message = "Repositório não encontrado ou sem acesso.";
+        } else if (status === 403) {
+            message = "O GitHub não autorizou o acesso aos commits.";
+        } else if (status === 404 && error.statusCode === 404) {
+            message = error.message;
+        }
+
+        return res.status(status).json({ message });
+    }
+}
+
+
+async function branches(req, res) {
+    const { owner, repo } = req.params;
+
+    try {
+        const branches = await getRepositoryBranches(
+            req.userId,
+            owner,
+            repo
+        );
+
+        return res.status(200).json({
+            message: "Branches encontradas com sucesso.",
+            repository: `${owner}/${repo}`,
+            total: branches.length,
+            branches
+        });
+
+    } catch (error) {
+        console.error("Erro ao buscar branches:", error);
+
+        const status =
+            error.statusCode ||
+            (error.status === 404 ? 404 :
+             error.status === 403 ? 403 : 500);
+
+        return res.status(status).json({
+            message: status === 404
+                ? "Repositório não encontrado ou sem acesso."
+                : status === 403
+                    ? "O GitHub não autorizou o acesso às branches."
+                    : "Não foi possível buscar as branches do GitHub."
+        });
+    }
+}
+
+
 export default {
     install,
-    setup
+    setup,
+    repositories,
+    commits,
+    branches
 };
