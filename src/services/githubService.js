@@ -55,9 +55,13 @@ export async function processInstallation({
         throw new Error("Installation ID inválido.");
     }
 
-    const numericId = Number(installationId);
+    // Evita perda de precisão em IDs grandes.
+    const installationIdBigInt = BigInt(installationId);
 
-    if (!Number.isSafeInteger(numericId) || numericId <= 0) {
+    if (
+        installationIdBigInt <= 0n ||
+        installationIdBigInt > 9223372036854775807n
+    ) {
         throw new Error("Installation ID inválido.");
     }
 
@@ -66,22 +70,31 @@ export async function processInstallation({
         "GET /app"
     );
 
-    // Confere se a instalação realmente pertence a este App.
+    // Confere se a instalação pertence a este App.
     const { data: installation } = await githubApp.octokit.request(
         "GET /app/installations/{installation_id}",
         {
-            installation_id: numericId
+            installation_id: installationId
         }
     );
 
     if (installation.app_id !== appData.id) {
-        throw new Error("A instalação não pertence ao GitRoadmapApp.");
+        throw new Error(
+            "A instalação não pertence ao GitRoadmapApp."
+        );
     }
 
     const stateHash = hashState(state);
 
+    // Diagnóstico temporário
+    console.log("DEBUG STATE:", {
+        stateRecebido: state,
+        stateHashCalculado: stateHash,
+        installationId
+    });
+
     return completeInstallation({
         stateHash,
-        installationId: BigInt(installationId)
+        installationId: installationIdBigInt
     });
 }

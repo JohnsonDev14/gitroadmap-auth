@@ -40,6 +40,15 @@ export async function completeInstallation({ stateHash, installationId }) {
             }
         });
 
+        // Diagnóstico temporário
+        console.log("DEBUG INSTALLATION:", {
+            stateEncontrado: Boolean(pending),
+            stateHashRecebido: stateHash,
+            dataAtual: now,
+            expiracao: pending?.expira_em,
+            usuarioId: pending?.usuario_id
+        });
+
         if (!pending) {
             return { status: "invalid" };
         }
@@ -55,7 +64,9 @@ export async function completeInstallation({ stateHash, installationId }) {
             existingInstallation.usuario_id !== pending.usuario_id
         ) {
             await tx.github_installation_state.delete({
-                where: { id: pending.id }
+                where: {
+                    id: pending.id
+                }
             });
 
             return { status: "conflict" };
