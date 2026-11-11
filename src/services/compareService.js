@@ -1,3 +1,8 @@
+import githubApp from "../config/githubApp.js";
+
+import {
+    getInstallationIdByUserId
+} from "../repositories/githubRepository.js";
 
 export async function compareRepositoryCommits(
     userId,
@@ -19,7 +24,10 @@ export async function compareRepositoryCommits(
     const numericInstallationId = Number(installationId);
 
     if (!Number.isSafeInteger(numericInstallationId)) {
-        throw new Error("Installation ID inválido.");
+        throw Object.assign(
+            new Error("Installation ID inválido."),
+            { statusCode: 500 }
+        );
     }
 
     // Autentica como a instalação do GitHub App.
@@ -27,18 +35,44 @@ export async function compareRepositoryCommits(
         numericInstallationId
     );
 
-    // Compara o commit base com o commit mais recente.
-    const response = await octokit.request(
-        "GET /repos/{owner}/{repo}/compare/{basehead}",
-        {
-            owner,
-            repo,
-            basehead: `${base}...${head}`,
-            per_page: 100
-        }
-    );
+    const perPage = 100;
+    let page = 1;
 
-    const comparison = response.data;
+    const allCommits = [];
+    let firstComparison = null;
+
+    // Percorre todas as páginas de commits.
+    while (true) {
+        const response = await octokit.request(
+            "GET /repos/{owner}/{repo}/compare/{basehead}",
+            {
+                owner,
+                repo,
+                basehead: `${base}...${head}`,
+                per_page: perPage,
+                page
+            }
+        );
+
+        const comparison = response.data;
+
+        // Guarda os dados gerais e os arquivos da primeira página.
+        if (page === 1) {
+            firstComparison = comparison;
+        }
+
+        // Acumula os commits encontrados nesta página.
+        allCommits.push(...comparison.commits);
+
+        // Se retornou menos de 100 commits, chegamos à última página.
+        if (comparison.commits.length < perPage) {
+            break;
+        }
+
+        page++;
+    }
+
+    const comparison = firstComparison;
 
     // Organiza os dados para o GitRoadmap.
     return {
@@ -47,20 +81,39 @@ export async function compareRepositoryCommits(
         behind_by: comparison.behind_by,
         total_commits: comparison.total_commits,
 
-        base_commit: comparison.merge_base?.sha ?? null,
+        base,
+        head,
 
-        commits: comparison.commits.map(commit => ({
-            sha: commit.sha,
-            short_sha: commit.sha.substring(0, 7),
-            message: commit.commit.message,
-            author: commit.author?.login
-                ?? commit.commit.author?.name
-                ?? "Desconhecido",
-            date: commit.commit.author?.date ?? null
-        })),
+        merge_base_commit:
+            comparison.merge_base_commit?.sha ?? null,
+
+        commits: allCommits.map(commit => {
+    const parents = (commit.parents ?? []).map(
+        parent => parent.sha
+    );
+
+    return {
+        sha: commit.sha,
+        short_sha: commit.sha.substring(0, 7),
+        message: commit.commit.message,
+
+        author: commit.author?.login
+            ?? commit.commit.author?.name
+            ?? "Desconhecido",
+
+        date: commit.commit.author?.date ?? null,
+
+        // Relacionamentos com os commits anteriores
+        parents,
+
+        // Identifica commits de merge
+        is_merge: parents.length > 1
+    };
+}),
 
         files: (comparison.files ?? []).map(file => ({
             filename: file.filename,
+            previous_filename: file.previous_filename ?? null,
             status: file.status,
             additions: file.additions,
             deletions: file.deletions,

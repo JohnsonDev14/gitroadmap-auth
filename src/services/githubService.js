@@ -284,3 +284,147 @@ export async function getRepositoryCommitDetails(
         }))
     };
 }
+
+export async function getRepositoryGraphData(userId, owner, repo) {
+    // Recupera a instalação do GitHub App vinculada ao usuário.
+    const installationId = await getInstallationIdByUserId(userId);
+
+    if (!installationId) {
+        throw Object.assign(
+            new Error("GitHub App não está conectado a esta conta."),
+            { statusCode: 404 }
+        );
+    }
+
+    const numericInstallationId = Number(installationId);
+
+    if (!Number.isSafeInteger(numericInstallationId)) {
+        throw new Error("Installation ID inválido.");
+    }
+
+    // Autentica como a instalação do GitHub App.
+    const octokit = await githubApp.getInstallationOctokit(
+        numericInstallationId
+    );
+
+    // Busca todas as branches do repositório.
+    const branches = [];
+    let branchPage = 1;
+
+    while (true) {
+        const response = await octokit.request(
+            "GET /repos/{owner}/{repo}/branches",
+            {
+                owner,
+                repo,
+                per_page: 100,
+                page: branchPage
+            }
+        );
+
+        branches.push(...response.data);
+
+        if (response.data.length < 100) {
+            break;
+        }
+
+        branchPage++;
+    }
+
+    // Armazena os commits sem duplicá-los.
+    const commitsMap = new Map();
+
+    // Percorre o histórico completo de cada branch.
+    for (const branch of branches) {
+        let commitPage = 1;
+
+        while (true) {
+            const response = await octokit.request(
+                "GET /repos/{owner}/{repo}/commits",
+                {
+                    owner,
+                    repo,
+                    sha: branch.name,
+                    per_page: 100,
+                    page: commitPage
+                }
+            );
+
+            for (const commit of response.data) {
+                const parents = (commit.parents ?? []).map(
+                    parent => parent.sha
+                );
+
+                if (!commitsMap.has(commit.sha)) {
+                    commitsMap.set(commit.sha, {
+                        sha: commit.sha,
+                        short_sha: commit.sha.substring(0, 7),
+                        message: commit.commit.message,
+                        author: commit.author?.login
+                            ?? commit.commit.author?.name
+                            ?? "Desconhecido",
+                        date: commit.commit.author?.date ?? null,
+                        html_url: commit.html_url,
+                        parents,
+                        is_merge: parents.length > 1,
+                        branches: []
+                    });
+                }
+
+                // Registra todas as branches às quais o commit pertence.
+                const savedCommit = commitsMap.get(commit.sha);
+
+                if (!savedCommit.branches.includes(branch.name)) {
+                    savedCommit.branches.push(branch.name);
+                }
+            }
+
+            if (response.data.length < 100) {
+                break;
+            }
+
+            commitPage++;
+        }
+    }
+
+    // Organiza as informações das branches.
+    const branchesData = branches.map(branch => ({
+        name: branch.name,
+        protected: branch.protected,
+        head_sha: branch.commit.sha,
+        head_short_sha: branch.commit.sha.substring(0, 7)
+    }));
+
+    // Converte o Map em uma lista de commits.
+    const commits = Array.from(commitsMap.values());
+
+    // Ordena os commits cronologicamente.
+    commits.sort((a, b) => {
+        if (!a.date) return 1;
+        if (!b.date) return -1;
+
+        return new Date(a.date) - new Date(b.date);
+    });
+
+    // Cria as arestas entre os commits e seus respectivos pais.
+    const edges = [];
+
+    for (const commit of commits) {
+        for (const parentSha of commit.parents) {
+            edges.push({
+                source: parentSha,
+                target: commit.sha
+            });
+        }
+    }
+
+    return {
+        repository: `${owner}/${repo}`,
+        total_branches: branchesData.length,
+        total_commits: commits.length,
+        total_edges: edges.length,
+        branches: branchesData,
+        commits,
+        edges
+    };
+}
