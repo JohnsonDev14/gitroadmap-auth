@@ -215,3 +215,72 @@ export async function getRepositoryBranches(userId, owner, repo) {
         commit_short_sha: branch.commit.sha.substring(0, 7)
     }));
 }
+
+
+export async function getRepositoryCommitDetails(
+    userId,
+    owner,
+    repo,
+    sha
+) {
+    const installationId = await getInstallationIdByUserId(userId);
+
+    if (!installationId) {
+        throw Object.assign(
+            new Error("GitHub App não está conectado a esta conta."),
+            { statusCode: 404 }
+        );
+    }
+
+    const numericInstallationId = Number(installationId);
+
+    if (!Number.isSafeInteger(numericInstallationId)) {
+        throw new Error("Installation ID inválido.");
+    }
+
+    const octokit = await githubApp.getInstallationOctokit(
+        numericInstallationId
+    );
+
+    const response = await octokit.request(
+        "GET /repos/{owner}/{repo}/commits/{ref}",
+        {
+            owner,
+            repo,
+            ref: sha
+        }
+    );
+
+    const commit = response.data;
+
+    return {
+        sha: commit.sha,
+        short_sha: commit.sha.substring(0, 7),
+        message: commit.commit.message,
+
+        author: commit.author?.login
+            ?? commit.commit.author?.name
+            ?? "Desconhecido",
+
+        date: commit.commit.author?.date ?? null,
+
+        html_url: commit.html_url,
+
+        parents: commit.parents.map(parent => parent.sha),
+
+        stats: {
+            additions: commit.stats?.additions ?? 0,
+            deletions: commit.stats?.deletions ?? 0,
+            total: commit.stats?.total ?? 0
+        },
+
+        files: (commit.files ?? []).map(file => ({
+            filename: file.filename,
+            status: file.status,
+            additions: file.additions,
+            deletions: file.deletions,
+            changes: file.changes,
+            patch: file.patch ?? null
+        }))
+    };
+}

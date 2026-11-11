@@ -3,7 +3,8 @@ import {
     processInstallation,
     listInstallationRepositories,
     getRepositoryCommits,
-    getRepositoryBranches
+    getRepositoryBranches,
+    getRepositoryCommitDetails
 } from "../services/githubService.js";
 
 async function install(req, res) {
@@ -181,10 +182,54 @@ async function branches(req, res) {
 }
 
 
+async function commitDetails(req, res) {
+    const { owner, repo, sha } = req.params;
+
+    if (!owner || !repo || !sha) {
+        return res.status(400).json({
+            message: "Informe o proprietário, repositório e SHA do commit."
+        });
+    }
+
+    try {
+        const commit = await getRepositoryCommitDetails(
+            req.userId,
+            owner,
+            repo,
+            sha
+        );
+
+        return res.status(200).json({
+            message: "Detalhes do commit encontrados com sucesso.",
+            repository: `${owner}/${repo}`,
+            commit
+        });
+
+    } catch (error) {
+        console.error("Erro ao buscar detalhes do commit:", error);
+
+        const status =
+            error.statusCode ||
+            (error.status === 404 ? 404 :
+             error.status === 403 ? 403 : 500);
+
+        return res.status(status).json({
+            message: status === 404
+                ? "Commit ou repositório não encontrado, ou sem acesso."
+                : status === 403
+                    ? "O GitHub não autorizou o acesso ao commit."
+                    : "Não foi possível buscar os detalhes do commit."
+        });
+    }
+}
+
+
+
 export default {
     install,
     setup,
     repositories,
     commits,
-    branches
+    branches,
+    commitDetails
 };
