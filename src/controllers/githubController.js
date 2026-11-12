@@ -1,3 +1,4 @@
+
 import {
     createInstallationUrl,
     processInstallation,
@@ -58,10 +59,14 @@ async function setup(req, res) {
             });
         }
 
-        return res.status(200).json({
-            message: "GitHub App conectado com sucesso!",
-            setup_action
-        });
+        if (!process.env.FRONTEND_URL) {
+            throw new Error("FRONTEND_URL não configurada.");
+        }
+
+        return res.redirect(
+            `${process.env.FRONTEND_URL}/configuracoes?github=connected`
+        );
+
     } catch (error) {
         console.error("Erro ao concluir instalação:", error);
 
@@ -99,7 +104,6 @@ async function repositories(req, res) {
     }
 }
 
-
 async function commits(req, res) {
     const { owner, repo } = req.params;
 
@@ -129,25 +133,30 @@ async function commits(req, res) {
         const status =
             error.statusCode ||
             (error.status === 404 ? 404 :
-             error.status === 403 ? 403 : 500);
+                error.status === 403 ? 403 : 500);
 
         let message = "Não foi possível buscar os commits do GitHub.";
 
-        if (status === 404) {
+        if (error.statusCode) {
+            message = error.message;
+        } else if (status === 404) {
             message = "Repositório não encontrado ou sem acesso.";
         } else if (status === 403) {
             message = "O GitHub não autorizou o acesso aos commits.";
-        } else if (status === 404 && error.statusCode === 404) {
-            message = error.message;
         }
 
         return res.status(status).json({ message });
     }
 }
 
-
 async function branches(req, res) {
     const { owner, repo } = req.params;
+
+    if (!owner || !repo) {
+        return res.status(400).json({
+            message: "Informe o proprietário e o nome do repositório."
+        });
+    }
 
     try {
         const branches = await getRepositoryBranches(
@@ -169,18 +178,19 @@ async function branches(req, res) {
         const status =
             error.statusCode ||
             (error.status === 404 ? 404 :
-             error.status === 403 ? 403 : 500);
+                error.status === 403 ? 403 : 500);
 
         return res.status(status).json({
-            message: status === 404
-                ? "Repositório não encontrado ou sem acesso."
-                : status === 403
-                    ? "O GitHub não autorizou o acesso às branches."
-                    : "Não foi possível buscar as branches do GitHub."
+            message: error.statusCode
+                ? error.message
+                : status === 404
+                    ? "Repositório não encontrado ou sem acesso."
+                    : status === 403
+                        ? "O GitHub não autorizou o acesso às branches."
+                        : "Não foi possível buscar as branches do GitHub."
         });
     }
 }
-
 
 async function commitDetails(req, res) {
     const { owner, repo, sha } = req.params;
@@ -211,19 +221,19 @@ async function commitDetails(req, res) {
         const status =
             error.statusCode ||
             (error.status === 404 ? 404 :
-             error.status === 403 ? 403 : 500);
+                error.status === 403 ? 403 : 500);
 
         return res.status(status).json({
-            message: status === 404
-                ? "Commit ou repositório não encontrado, ou sem acesso."
-                : status === 403
-                    ? "O GitHub não autorizou o acesso ao commit."
-                    : "Não foi possível buscar os detalhes do commit."
+            message: error.statusCode
+                ? error.message
+                : status === 404
+                    ? "Commit ou repositório não encontrado, ou sem acesso."
+                    : status === 403
+                        ? "O GitHub não autorizou o acesso ao commit."
+                        : "Não foi possível buscar os detalhes do commit."
         });
     }
 }
-
-
 
 export default {
     install,
