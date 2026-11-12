@@ -82,12 +82,14 @@ model commit_pai {
 }
 
 model conta_github {
-  usuario_id    Int      @id
-  github_id     BigInt   @unique
-  github_login  String   @db.VarChar(100)
-  token_cifrado String
-  conectado_em  DateTime @default(now()) @db.Timestamptz(6)
-  usuario       usuario  @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  usuario_id     Int      @id
+  github_id      BigInt?  @unique
+  github_login   String?  @db.VarChar(100)
+  token_cifrado  String?
+  conectado_em   DateTime @default(now()) @db.Timestamptz(6)
+  installationId BigInt?  @unique @map("installation_id")
+
+  usuario usuario @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -135,19 +137,20 @@ model tag {
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model usuario {
-  id                  Int                  @id @default(autoincrement())
-  nome                String               @db.VarChar(100)
-  username            String               @unique @db.VarChar(30)
-  email               String               @db.VarChar(150)
-  senha_hash          String               @db.VarChar(255)
-  bio                 String?              @db.VarChar(250)
-  foto_url            String?              @db.VarChar(500)
-  criado_em           DateTime             @default(now()) @db.Timestamptz(6)
-  ultimo_acesso       DateTime?            @db.Timestamptz(6)
-  atividade           atividade[]
-  conta_github        conta_github?
-  repositorio         repositorio[]
-  usuario_preferencia usuario_preferencia?
+  id                       Int                         @id @default(autoincrement())
+  nome                     String                      @db.VarChar(100)
+  username                 String                      @unique @db.VarChar(30)
+  email                    String                      @db.VarChar(150)
+  senha_hash               String                      @db.VarChar(255)
+  bio                      String?                     @db.VarChar(250)
+  foto_url                 String?                     @db.VarChar(500)
+  criado_em                DateTime                    @default(now()) @db.Timestamptz(6)
+  ultimo_acesso            DateTime?                   @db.Timestamptz(6)
+  atividade                atividade[]
+  conta_github             conta_github?
+  repositorio              repositorio[]
+  usuario_preferencia      usuario_preferencia?
+  github_installation_state github_installation_state[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -179,4 +182,16 @@ model versao {
 
   @@unique([roadmap_id, numero], map: "uk_versao_roadmap_numero")
   @@index([commit_id], map: "ix_versao_commit")
+}
+
+model github_installation_state {
+  id         Int      @id @default(autoincrement())
+  state_hash String   @unique @db.VarChar(64)
+  usuario_id Int
+  expira_em  DateTime @db.Timestamptz(6)
+  criado_em  DateTime @default(now()) @db.Timestamptz(6)
+
+  usuario usuario @relation(fields: [usuario_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([usuario_id])
 }
